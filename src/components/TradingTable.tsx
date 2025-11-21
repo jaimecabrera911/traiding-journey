@@ -240,6 +240,42 @@ function TradingTable({
     return columns.filter(col => col.visible).sort((a, b) => a.order - b.order);
   }, [columns]);
 
+  const getHeaderLabel = (column: ColumnDefinition) => {
+    const keyMap: Record<string, string> = {
+      fecha: 'date',
+      hora: 'time',
+      activo: 'asset',
+      razonEntrada: 'entryReason',
+      antes: 'before',
+      durante: 'during',
+      ratio: 'ratio',
+      beneficio: 'profit',
+      seCumplioElPlan: 'planFollowed',
+      leccion: 'lesson',
+      emocionesAntes: 'emotionsBefore',
+      emocionesDurante: 'emotionsDuring',
+      emocionesDespues: 'emotionsAfter',
+      entradasNoTomadas: 'entriesNotTaken',
+      queSucedioConEntradasNoTomadas: 'whatHappenedWithEntries',
+      tipoOperacion: 'operationType',
+    };
+
+    const baseKey = keyMap[column.key];
+    const label = baseKey
+      ? t(`table.${baseKey}`)
+      : (column.name?.startsWith('table.')
+          ? t(column.name)
+          : column.name);
+
+    return label
+      .replace('Tipo Operación', 'Tipo\nOperación')
+      .replace('Razón de entrada', 'Razón\nde entrada')
+      .replace('Se cumplió el plan?', 'Se cumplió\nel plan?')
+      .replace('Emociones (antes)', 'Emociones\n(antes)')
+      .replace('Emociones (durante)', 'Emociones\n(durante)')
+      .replace('Emociones (después)', 'Emociones\n(después)');
+  };
+
   // Check if field is one of the 4 specific image fields
   const isImageField = (fieldKey: string) => {
     return ['antes', 'durante', 'entradasNoTomadas', 'queSucedioConEntradasNoTomadas'].includes(fieldKey);
@@ -770,21 +806,7 @@ function TradingTable({
                     verticalAlign: 'top'
                   }}
                 >
-                  {t(`table.${column.name.replace(/^table\./, '').replace(/^TABLE\./, '')}`)
-                    .replace('Tipo Operación', 'Tipo\nOperación')
-                    .replace('Razón de entrada', 'Razón\nde entrada')
-                    .replace('Se cumplió el plan?', 'Se cumplió\nel plan?')
-                    .replace('Emociones (antes)', 'Emociones\n(antes)')
-                    .replace('Emociones (durante)', 'Emociones\n(durante)')
-                    .replace('Emociones (después)', 'Emociones\n(después)')
-                    .replace('Entry Reason', 'Razón\nde entrada')
-                    .replace('Plan Followed', 'Se cumplió\nel plan?')
-                    .replace('Emotions Before', 'Emociones\n(antes)')
-                    .replace('Emotions During', 'Emociones\n(durante)')
-                    .replace('Emotions After', 'Emociones\n(después)')
-                    .replace('Entries Not Taken', 'Entradas\nno tomadas')
-                    .replace('What Happened With Entries', 'Qué pasó\ncon entradas')
-                  }
+                  {getHeaderLabel(column)}
                 </th>
               ))}
               <th className="px-3 py-2 text-left text-xs font-medium text-gold-300 uppercase tracking-wider w-16">

@@ -413,6 +413,11 @@
     "success": "Success",
     "error": "Error"
   },
+  "language": {
+    "change": "Change language",
+    "english": "English",
+    "spanish": "Spanish"
+  },
   "educator": {
     "dashboard": {
       "title": "Educator Dashboard",

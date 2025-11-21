@@ -6,6 +6,8 @@ import { Label } from './ui/label';
 import { Textarea } from './ui/textarea';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 import TwoFactorModal from './TwoFactorModal';
+import { auth } from '../firebase';
+import { updatePassword, reauthenticateWithCredential, EmailAuthProvider } from 'firebase/auth';
 import { 
   User, 
   Mail, 
@@ -135,26 +137,16 @@ export default function EducatorProfile({ onClose, onAvatarChange }: EducatorPro
     setPasswordErrors([]);
     
     try {
-      // Importar supabase dinámicamente para evitar problemas de importación
-      const { supabase } = await import('../supabaseClient');
-      
-      console.log('Cambiando contraseña...');
-      
-      // Llamar a la API de Supabase para cambiar la contraseña
-      const { data, error } = await supabase.auth.updateUser({
-        password: passwordData.newPassword
-      });
-      
-      if (error) {
-        console.error('Error al cambiar contraseña:', error);
-        setPasswordErrors([error.message || 'Error al cambiar la contraseña']);
+      const user = auth.currentUser;
+      if (!user || !user.email) {
+        setPasswordErrors(['Usuario no autenticado']);
+        setIsChangingPassword(false);
         return;
       }
-      
-      console.log('Contraseña actualizada exitosamente:', data);
+      const credential = EmailAuthProvider.credential(user.email, passwordData.currentPassword);
+      await reauthenticateWithCredential(user, credential);
+      await updatePassword(user, passwordData.newPassword);
       alert('Contraseña actualizada correctamente');
-      
-      // Cerrar modal y limpiar datos
       setShowPasswordModal(false);
       setPasswordData({
         currentPassword: '',
@@ -162,10 +154,15 @@ export default function EducatorProfile({ onClose, onAvatarChange }: EducatorPro
         confirmPassword: ''
       });
       setPasswordErrors([]);
-      
-    } catch (error) {
-      console.error('Error inesperado:', error);
-      setPasswordErrors(['Error inesperado al cambiar la contraseña']);
+    } catch (error: any) {
+      const code = error?.code || '';
+      if (code === 'auth/wrong-password') {
+        setPasswordErrors(['Contraseña actual incorrecta']);
+      } else if (code === 'auth/weak-password') {
+        setPasswordErrors(['La nueva contraseña debe tener al menos 6 caracteres']);
+      } else {
+        setPasswordErrors([error?.message || 'Error al cambiar la contraseña']);
+      }
     } finally {
       setIsChangingPassword(false);
     }

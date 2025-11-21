@@ -13,7 +13,8 @@ import LanguageSelector from './LanguageSelector';
 import DownloadDropdown from './DownloadDropdown';
 import { UserMenu } from './UserMenu';
 import { BackendConnection } from './BackendConnection';
-import { supabase } from '../supabaseClient';
+import { signOut } from 'firebase/auth';
+import { auth } from '../firebase';
 import {
   BookOpen,
   Target,
@@ -57,6 +58,7 @@ export default function TradingJournal({ isNewUser = false, user }: TradingJourn
   const {
     appState,
     activeJournal,
+    loading,
     columns,
     visibleColumns,
     columnsLoading,
@@ -241,7 +243,7 @@ export default function TradingJournal({ isNewUser = false, user }: TradingJourn
 
 
   // Verificar que tenemos un activeJournal válido
-  if (!activeJournal) {
+  if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-black via-gray-900 to-black">
         <div className="text-center">
@@ -255,14 +257,33 @@ export default function TradingJournal({ isNewUser = false, user }: TradingJourn
     );
   }
 
+  if (!activeJournal) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-black via-gray-900 to-black">
+        <div className="text-center space-y-4">
+          <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-blue-600 to-gold-400 rounded-full">
+            <BookOpen className="h-8 w-8 text-white" />
+          </div>
+          <h2 className="text-lg font-semibold text-white">{t('tradingJournal.title')}</h2>
+          <p className="text-gray-400">{t('tradingJournal.subtitle')}</p>
+          <button
+            onClick={() => createJournal(t('journalTabs.newJournal'))}
+            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+          >
+            {t('journalTabs.newJournal')}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   // Función para manejar logout
   const handleLogout = async () => {
     console.log('🔄 TradingJournal: Iniciando logout...');
     try {
-      console.log('🔄 TradingJournal: Llamando a supabase.auth.signOut()...');
-      const result = await supabase.auth.signOut();
-      console.log('🔄 TradingJournal: Resultado de signOut:', result);
-      // El estado del usuario se maneja en App.tsx a través de onAuthStateChange
+      console.log('🔄 TradingJournal: Llamando a firebase.auth.signOut()...');
+      await signOut(auth);
+      console.log('🔄 TradingJournal: Logout exitoso');
     } catch (error) {
       console.error('❌ TradingJournal: Error al cerrar sesión:', error);
     }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { supabase } from '../supabaseClient';
+import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { auth } from '../firebase';
 
 interface RegisterProps {
   onSwitchToLogin: () => void;
@@ -11,12 +12,21 @@ export default function Register({ onSwitchToLogin }: RegisterProps) {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    const { error } = await supabase.auth.signUp({
-      email,
-      password
-    });
-    if (error) alert(error.message);
-    else alert('Revisa tu email para confirmar!');
+    try {
+      await createUserWithEmailAndPassword(auth, email, password);
+      alert('Cuenta creada. Revisa tu email para confirmar.');
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/email-already-in-use') {
+        alert('Este email ya está registrado.');
+      } else if (code === 'auth/weak-password') {
+        alert('La contraseña es demasiado débil.');
+      } else if (code === 'auth/invalid-email') {
+        alert('Email inválido.');
+      } else {
+        alert(err?.message || 'Error al crear la cuenta');
+      }
+    }
   };
 
   return (

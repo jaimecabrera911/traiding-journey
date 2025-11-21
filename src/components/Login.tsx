@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { supabase } from '../supabaseClient';
+import { auth } from '../firebase';
+import { signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, createUserWithEmailAndPassword } from 'firebase/auth';
 import { Mail, Lock, LogIn, RefreshCw, UserPlus, X } from 'lucide-react';
 import { useIsMobile } from '../hooks/use-mobile';
 import LanguageSelector from './LanguageSelector';
@@ -65,43 +66,22 @@ export default function Login({ onSwitchToRegister }: LoginProps) {
 
     try {
       console.log('🔄 Intentando iniciar sesión:', email);
-      
-      const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password
-    });
-
-      console.log('📊 Respuesta de login:', { data, error });
-
-      if (error) {
-        console.error('Error al iniciar sesión:', error);
-        
-        // Manejar errores específicos de login
-        if (error.message.includes('Invalid login credentials') ||
-            error.message.includes('Invalid email or password') ||
-            error.message.includes('Invalid credentials') ||
-            error.message.includes('Contraseña incorrecta')) {
-          setLoginError('Email o contraseña incorrectos. Verifica tus datos.');
-        } else if (error.message.includes('Email not confirmed')) {
-          setLoginError('Confirma tu email antes de iniciar sesión. Revisa tu bandeja de entrada.');
-        } else {
-          setLoginError(error.message || 'Error al iniciar sesión');
-        }
-      } else if (data.user) {
-        console.log('✅ Login exitoso:', data.user);
-        
-        // Guardar tipo de usuario en localStorage
-        const userTypeToStore = userType === 'academy' ? 'educator' : 'individual';
-        localStorage.setItem(`user-type-${data.user.id}`, userTypeToStore);
-        console.log('💾 Tipo de usuario guardado:', userTypeToStore);
-        
-        // El usuario será redirigido automáticamente por el App.tsx
-        // Limpiar errores previos
-        setLoginError('');
-      }
+      const credential = await signInWithEmailAndPassword(auth, email, password);
+      const userId = credential.user.uid;
+      const userTypeToStore = userType === 'academy' ? 'educator' : 'individual';
+      localStorage.setItem(`user-type-${userId}`, userTypeToStore);
+      setLoginError('');
     } catch (error: any) {
-      console.error('Error general en login:', error);
-      setLoginError('Error inesperado al iniciar sesión. Intenta nuevamente.');
+      const code = error?.code || '';
+      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+        setLoginError('Email o contraseña incorrectos. Verifica tus datos.');
+      } else if (code === 'auth/user-disabled') {
+        setLoginError('Cuenta deshabilitada.');
+      } else if (code === 'auth/too-many-requests') {
+        setLoginError('Demasiados intentos. Intenta más tarde.');
+      } else {
+        setLoginError(error?.message || 'Error al iniciar sesión');
+      }
     } finally {
       setLoading(false);
     }
@@ -129,14 +109,13 @@ export default function Login({ onSwitchToRegister }: LoginProps) {
 
   const handleGoogleLogin = async () => {
     try {
-      console.log('🔄 Iniciando login con Google');
-      
-      // Función de OAuth simplificada - por implementar
-      alert('Login con Google en desarrollo');
-      
+      const provider = new GoogleAuthProvider();
+      const result = await signInWithPopup(auth, provider);
+      const userId = result.user.uid;
+      const userTypeToStore = userType === 'academy' ? 'educator' : 'individual';
+      localStorage.setItem(`user-type-${userId}`, userTypeToStore);
     } catch (error: any) {
-      console.error('Error general en login con Google:', error);
-      setRegisterError('Error inesperado al iniciar sesión con Google.');
+      setRegisterError(error?.message || 'Error al iniciar sesión con Google.');
     }
   };
 
@@ -164,92 +143,32 @@ export default function Login({ onSwitchToRegister }: LoginProps) {
       return;
     }
 
-    console.log('✅ Validaciones pasadas, procediendo con Supabase');
+    console.log('✅ Validaciones pasadas, procediendo con Firebase');
 
     // Verificar si el email ya existe antes de intentar crear
     try {
-      console.log('🔍 Verificando si el email ya existe:', registerData.email);
-      
-      const { data: existingUser, error: checkError } = await supabase.auth.signInWithPassword({
-        email: registerData.email,
-        password: 'dummy_password_to_check_if_exists'
-      });
-
-      console.log('🔍 Resultado de verificación:', { existingUser, checkError });
-
-      // Si hay error de "invalid credentials", significa que el email existe pero la contraseña es incorrecta
-      if (checkError && checkError.message.includes('Invalid login credentials')) {
-        console.log('❌ Email ya existe - bloqueando registro');
-        setRegisterError('Este email ya está registrado. Usa otro email o intenta iniciar sesión.');
-        setRegisterLoading(false);
-        return;
-      }
-
-      console.log('✅ Email disponible, procediendo con registro');
-      
-      const { data, error } = await supabase.auth.signUp({
-        email: registerData.email,
-        password: registerData.password,
-        options: {
-          data: {
-            name: registerData.name,
-          },
-        },
-      });
-
-      console.log('📊 Respuesta de Supabase:', { data, error });
-      console.log('📊 data.user:', data.user);
-      console.log('📊 data.session:', data.session);
-
-      if (error) {
-        console.log('❌ Error de Supabase:', error);
-        
-        // Manejar errores específicos de Supabase
-        const errorMessage = error.message.toLowerCase();
-        if (errorMessage.includes('already registered') || 
-            errorMessage.includes('user already registered') ||
-            errorMessage.includes('already been registered') ||
-            errorMessage.includes('already exists') ||
-            errorMessage.includes('duplicate') ||
-            errorMessage.includes('already in use') ||
-            errorMessage.includes('email already') ||
-            errorMessage.includes('user exists') ||
-            errorMessage.includes('email address is already') ||
-            errorMessage.includes('user with this email') ||
-            errorMessage.includes('email is already taken') ||
-            errorMessage.includes('email has already been registered')) {
-          setRegisterError('Este email ya está registrado. Usa otro email o intenta iniciar sesión.');
-        } else {
-          setRegisterError(error.message || 'Error al crear la cuenta');
-        }
-        setRegisterLoading(false);
-        return;
-      }
-
-      // Usuario creado exitosamente (ya verificamos que no existe)
-      if (data.user && data.user.id) {
-        console.log('✅ Usuario registrado exitosamente:', data.user);
-        
-        // Usuario registrado exitosamente
+      try {
+        const cred = await createUserWithEmailAndPassword(auth, registerData.email, registerData.password);
         setRegisterMessage('¡Cuenta creada exitosamente!');
-        
-        // Cerrar modal después de 8 segundos
         setTimeout(() => {
           setShowRegisterModal(false);
           setRegisterData({ name: '', email: '', password: '', confirmPassword: '' });
           setRegisterMessage('');
         }, 8000);
-      } else {
-        // Si no hay error pero tampoco hay usuario válido
-        console.log('❌ No se creó usuario');
-        console.log('❌ data.user es:', data.user);
-        setRegisterError('Error al crear la cuenta. Intenta nuevamente.');
-        setRegisterLoading(false);
-        return;
+      } catch (err: any) {
+        const code = err?.code || '';
+        if (code === 'auth/email-already-in-use') {
+          setRegisterError('Este email ya está registrado. Usa otro email o intenta iniciar sesión.');
+        } else if (code === 'auth/weak-password') {
+          setRegisterError('La contraseña debe tener al menos 6 caracteres');
+        } else if (code === 'auth/invalid-email') {
+          setRegisterError('Email inválido');
+        } else {
+          setRegisterError(err?.message || 'Error al crear la cuenta');
+        }
       }
     } catch (error: any) {
-      console.error('Error al registrar:', error);
-      setRegisterError(error.message || 'Error al crear la cuenta');
+      setRegisterError(error?.message || 'Error al crear la cuenta');
     } finally {
       setRegisterLoading(false);
     }

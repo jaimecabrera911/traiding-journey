@@ -1,5 +1,8 @@
 import { useCallback, useMemo, useEffect } from 'react';
-import { useLocalStorage } from './useLocalStorage';
+import { auth } from '../firebase';
+import { firebaseEntries } from '../services/firebaseEntries';
+import { firebaseJournals } from '../services/firebaseJournals';
+import React, { useState } from 'react';
 import { useDiaryColumns } from './useDiaryColumns';
 import {
   AppState,
@@ -12,87 +15,17 @@ import {
   TradeImage
 } from '../types/trading';
 
-// Estado inicial para usuarios nuevos (solo un diario)
-const createNewUserState = (): AppState => {
-  const journalId = Date.now().toString() + Math.random().toString(36).substr(2, 9);
-
-  return {
-    journals: [
-      {
-        id: journalId,
-        name: 'Mi Diario de Trading',
-        entries: [],
-        customColumns: DEFAULT_COLUMNS,
-        mt5Config: {
-          broker: 'Deriv (SVG) LLC',
-          accountNumber: journalId.substr(0, 8),
-          serverName: 'DerivSVG-Server-02',
-          password: '',
-          balance: 1000.00,
-          equity: 1000.00,
-          margin: 0.00,
-          freeMargin: 1000.00,
-          connected: false,
-        }
-      }
-    ],
-    activeJournalId: journalId,
-    tradingPlan: DEFAULT_TRADING_PLAN,
-  };
-};
-
-// Estado inicial de la aplicación (para usuarios existentes)
-const initialAppState: AppState = {
-  journals: [
-    {
-      id: '1',
-      name: 'Diario Principal',
-      entries: [],
-      customColumns: DEFAULT_COLUMNS,
-      mt5Config: {
-        broker: 'Deriv (SVG) LLC',
-        accountNumber: '80340837',
-        serverName: 'DerivSVG-Server-02',
-        password: '',
-        balance: 1000.00,
-        equity: 1000.00,
-        margin: 0.00,
-        freeMargin: 1000.00,
-        connected: false,
-      }
-    },
-    {
-      id: '2',
-      name: 'Diario Swing',
-      entries: [],
-      customColumns: DEFAULT_COLUMNS,
-      mt5Config: {
-        broker: 'Deriv (SVG) LLC',
-        accountNumber: '80340838',
-        serverName: 'DerivSVG-Server-02',
-        password: '',
-        balance: 5000.00,
-        equity: 5000.00,
-        margin: 0.00,
-        freeMargin: 5000.00,
-        connected: false,
-      }
-    }
-  ],
-  activeJournalId: '1',
-  tradingPlan: DEFAULT_TRADING_PLAN,
-};
 
 export function useTradingJournalWithColumns() {
-  // Detectar si es un usuario nuevo (sin datos guardados)
-  const [appState, setAppState] = useLocalStorage<AppState>('nagual-trader-journal-state', createNewUserState());
+  const [appState, setAppState] = useState<AppState>({ journals: [], activeJournalId: '', tradingPlan: DEFAULT_TRADING_PLAN });
+  const [loading, setLoading] = useState(true);
 
   // Crear un estado válido siempre
   const validAppState = useMemo((): AppState => {
-    if (appState && appState.journals && appState.journals.length > 0) {
+    if (appState && Array.isArray(appState.journals)) {
       return appState;
     }
-    return createNewUserState();
+    return { journals: [], activeJournalId: '', tradingPlan: DEFAULT_TRADING_PLAN };
   }, [appState]);
 
   // Obtener journal activo - MEMOIZADO
@@ -117,22 +50,68 @@ export function useTradingJournalWithColumns() {
   // Función para generar IDs únicos
   const generateId = () => Date.now().toString() + Math.random().toString(36).substr(2, 9);
 
+  const uid = auth.currentUser?.uid
+  useEffect(() => {
+    if (!uid) {
+      setLoading(false);
+      return;
+    }
+    ;(async () => {
+      setLoading(true);
+      const remoteJournals = await firebaseJournals.list(uid)
+      if (!remoteJournals || remoteJournals.length === 0) {
+        setLoading(false);
+        return
+      }
+      const enriched = [] as TradingJournal[]
+      for (const j of remoteJournals) {
+        const entries = await firebaseJournals.getEntries(uid, j.id)
+        enriched.push({
+          id: j.id,
+          name: j.name || '',
+          entries: entries as any,
+          customColumns: diaryColumns,
+          mt5Config: {
+            broker: 'Deriv (SVG) LLC',
+            accountNumber: j.mt5Config?.accountNumber || j.id.substring(0, 8),
+            serverName: j.mt5Config?.serverName || 'DerivSVG-Server-02',
+            password: j.mt5Config?.password || '',
+            balance: j.mt5Config?.balance ?? 1000,
+            equity: j.mt5Config?.equity ?? 1000,
+            margin: j.mt5Config?.margin ?? 0,
+            freeMargin: j.mt5Config?.freeMargin ?? 1000,
+            connected: j.mt5Config?.connected ?? false
+          }
+        })
+      }
+      setAppState(prev => ({
+        ...prev,
+        journals: enriched,
+        activeJournalId: enriched[0]?.id || prev.activeJournalId
+      }))
+      setLoading(false);
+    })()
+  }, [uid, diaryColumns])
+
   // Sincronizar columnas del journal activo con el sistema de columnas
   useEffect(() => {
-    if (activeJournal && !columnsLoading && diaryColumns.length > 0) {
-      // Actualizar el journal con las columnas del sistema
-      const updatedJournals = validAppState.journals.map(journal =>
+    if (!activeJournal || columnsLoading || diaryColumns.length === 0) return;
+    setAppState(prev => {
+      const current = prev.journals.find(j => j.id === activeJournal.id);
+      if (!current) return prev;
+      const equal = current.customColumns.length === diaryColumns.length && current.customColumns.every((c, i) => {
+        const d = diaryColumns[i];
+        return c.id === d.id && c.key === d.key && c.name === d.name && c.type === d.type && c.visible === d.visible && c.order === d.order;
+      });
+      if (equal) return prev;
+      const updatedJournals = prev.journals.map(journal =>
         journal.id === activeJournal.id
           ? { ...journal, customColumns: diaryColumns }
           : journal
       );
-
-      setAppState({
-        ...validAppState,
-        journals: updatedJournals
-      });
-    }
-  }, [diaryColumns, activeJournal, columnsLoading, validAppState, setAppState]);
+      return { ...prev, journals: updatedJournals };
+    });
+  }, [diaryColumns, activeJournal?.id, columnsLoading, setAppState]);
 
   // Funciones de gestión de journals
   const createJournal = useCallback((name: string) => {
@@ -159,6 +138,10 @@ export function useTradingJournalWithColumns() {
       journals: [...prev.journals, newJournal],
       activeJournalId: newJournal.id
     }));
+    const uid = auth.currentUser?.uid
+    if (uid) {
+      firebaseJournals.save(uid, newJournal.id, { name })
+    }
   }, [diaryColumns, setAppState]);
 
   const updateJournalName = useCallback((journalId: string, name: string) => {
@@ -168,6 +151,10 @@ export function useTradingJournalWithColumns() {
         j.id === journalId ? { ...j, name } : j
       )
     }));
+    const uid = auth.currentUser?.uid
+    if (uid) {
+      firebaseJournals.update(uid, journalId, { name })
+    }
   }, [setAppState]);
 
   const deleteJournal = useCallback((journalId: string) => {
@@ -181,6 +168,10 @@ export function useTradingJournalWithColumns() {
         activeJournalId: newActiveId
       };
     });
+    const uid = auth.currentUser?.uid
+    if (uid) {
+      firebaseJournals.remove(uid, journalId)
+    }
   }, [setAppState]);
 
   const setActiveJournal = useCallback((journalId: string) => {
@@ -192,6 +183,7 @@ export function useTradingJournalWithColumns() {
 
   // Funciones de gestión de entradas
   const createTradeEntry = useCallback((entry: Omit<TradeEntry, 'id'>) => {
+    if (!activeJournal) return;
     const newEntry: TradeEntry = {
       ...entry,
       id: generateId(),
@@ -206,9 +198,14 @@ export function useTradingJournalWithColumns() {
           : j
       )
     }));
-  }, [activeJournal.id, setAppState]);
+    const uid = auth.currentUser?.uid;
+    if (uid) {
+      firebaseEntries.saveEntry(uid, activeJournal.id, newEntry.id, newEntry);
+    }
+  }, [activeJournal?.id, setAppState]);
 
   const updateTradeEntry = useCallback((entryId: string, updates: Partial<TradeEntry>) => {
+    if (!activeJournal) return;
     setAppState(prev => ({
       ...prev,
       journals: prev.journals.map(j =>
@@ -222,9 +219,14 @@ export function useTradingJournalWithColumns() {
           : j
       )
     }));
-  }, [activeJournal.id, setAppState]);
+    const uid = auth.currentUser?.uid;
+    if (uid) {
+      firebaseEntries.updateEntry(uid, activeJournal.id, entryId, updates);
+    }
+  }, [activeJournal?.id, setAppState]);
 
   const deleteTradeEntry = useCallback((entryId: string) => {
+    if (!activeJournal) return;
     setAppState(prev => ({
       ...prev,
       journals: prev.journals.map(j =>
@@ -239,10 +241,15 @@ export function useTradingJournalWithColumns() {
           : j
       )
     }));
-  }, [activeJournal.id, setAppState]);
+    const uid = auth.currentUser?.uid;
+    if (uid) {
+      firebaseEntries.deleteEntry(uid, activeJournal.id, entryId);
+    }
+  }, [activeJournal?.id, setAppState]);
 
   // Funciones de gestión de imágenes
   const addImageToEntry = useCallback((entryId: string, image: TradeImage) => {
+    if (!activeJournal) return;
     setAppState(prev => ({
       ...prev,
       journals: prev.journals.map(j =>
@@ -261,9 +268,16 @@ export function useTradingJournalWithColumns() {
           : j
       )
     }));
-  }, [activeJournal.id, setAppState]);
+    const uid = auth.currentUser?.uid;
+    if (uid) {
+      const current = activeJournal.entries.find(e => e.id === entryId);
+      const nextScreens = [...(current?.screenshots || []), image];
+      firebaseEntries.updateEntry(uid, activeJournal.id, entryId, { screenshots: nextScreens });
+    }
+  }, [activeJournal?.id, setAppState]);
 
   const removeImageFromEntry = useCallback((entryId: string, imageId: string) => {
+    if (!activeJournal) return;
     setAppState(prev => ({
       ...prev,
       journals: prev.journals.map(j =>
@@ -282,7 +296,13 @@ export function useTradingJournalWithColumns() {
           : j
       )
     }));
-  }, [activeJournal.id, setAppState]);
+    const uid = auth.currentUser?.uid;
+    if (uid) {
+      const current = activeJournal.entries.find(e => e.id === entryId);
+      const nextScreens = (current?.screenshots || []).filter(img => img.id !== imageId);
+      firebaseEntries.updateEntry(uid, activeJournal.id, entryId, { screenshots: nextScreens });
+    }
+  }, [activeJournal?.id, setAppState]);
 
   // Funciones de gestión del plan de trading
   const updateTradingPlan = useCallback((updates: Partial<TradingPlan>) => {
@@ -399,6 +419,7 @@ export function useTradingJournalWithColumns() {
     // Estado
     appState: validAppState,
     activeJournal,
+    loading,
     columns: diaryColumns,
     visibleColumns,
     columnsLoading,

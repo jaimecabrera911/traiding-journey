@@ -249,6 +249,11 @@
     "tradingJournal": "Diario de Trading",
     "logout": "Cerrar Sesión"
   },
+  "language": {
+    "change": "Cambiar idioma",
+    "english": "Inglés",
+    "spanish": "Español"
+  },
   "modals": {
     "deleteOperation": "Eliminar Operación",
     "deleteOperationConfirm": "¿Estás seguro de que quieres eliminar esta operación?",

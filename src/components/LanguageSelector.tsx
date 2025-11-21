@@ -3,24 +3,15 @@ import { useTranslation } from 'react-i18next';
 import { Globe, Check } from 'lucide-react';
 import { useIsMobile } from '../hooks/use-mobile';
 
-  const languages = [
-    { code: 'es', name: 'Español', flag: '🇪🇸' },
-    { code: 'en', name: 'English', flag: '🇺🇸' },
-    { code: 'pt', name: 'Português', flag: '🇧🇷' },
-    { code: 'fr', name: 'Français', flag: '🇫🇷' },
-    { code: 'de', name: 'Deutsch', flag: '🇩🇪' },
-    { code: 'it', name: 'Italiano', flag: '🇮🇹' },
-    { code: 'zh-CN', name: '中文', flag: '🇨🇳' },
-    { code: 'ja', name: '日本語', flag: '🇯🇵' },
-    { code: 'ko', name: '한국어', flag: '🇰🇷' },
-    { code: 'ru', name: 'Русский', flag: '🇷🇺' },
-    { code: 'ar', name: 'العربية', flag: '🇸🇦' }
-  ];
-
 const LanguageSelector: React.FC = () => {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const isMobile = useIsMobile();
+
+  const languages = [
+    { code: 'es', name: t('language.spanish'), flag: '🇪🇸' },
+    { code: 'en', name: t('language.english'), flag: '🇺🇸' }
+  ];
 
   const currentLanguage = languages.find(lang => lang.code === i18n.language) || languages[0];
 
@@ -34,7 +25,7 @@ const LanguageSelector: React.FC = () => {
       <button
         onClick={() => setIsOpen(!isOpen)}
         className={`flex items-center ${isMobile ? 'space-x-1 px-2 py-1' : 'space-x-2 px-3 py-2'} bg-gray-700 hover:bg-gray-600 rounded-lg transition-colors language-button-mobile`}
-        title="Cambiar idioma"
+        title={t('language.change')}
       >
         <Globe className={`${isMobile ? 'h-3 w-3' : 'h-4 w-4'} text-gray-300`} />
         <span className={`${isMobile ? 'text-xs' : 'text-sm'} text-gray-300`}>{currentLanguage.flag}</span>

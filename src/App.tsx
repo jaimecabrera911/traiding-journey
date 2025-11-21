@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { supabase } from './supabaseClient';
+import { onAuthStateChanged, signOut as firebaseSignOut } from "firebase/auth";
+import { auth } from './firebase';
 import Auth from './components/Auth';
 import TradingJournal from './components/TradingJournal';
 import EducatorDashboard from './components/EducatorDashboard';
@@ -14,73 +15,49 @@ function App() {
     console.log('App: Iniciando useEffect');
     
     // Función para cargar sesión
-    const loadSession = () => {
-      supabase.auth.getSession().then(({ data: { session }, error }) => {
-        console.log('App: getSession result', { session, error, hasUser: !!session?.user });
-        
-        setUser(session?.user ?? null);
-        setLoading(false);
+    
+    // Escuchar cambios de autenticación
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      console.log('App: Auth state change', { firebaseUser, hasUser: !!firebaseUser });
+      
+      if (firebaseUser) {
+        setUser({
+          id: firebaseUser.uid,
+          email: firebaseUser.email || ''
+        });
         
         // Detectar tipo de usuario
-        if (session?.user) {
-          const storedUserType = localStorage.getItem(`user-type-${session.user.id}`);
-          console.log('App: UserType desde localStorage:', storedUserType);
-          setUserType(storedUserType as 'individual' | 'educator' || 'individual');
-        } else {
-          console.log('App: No hay sesión, estableciendo userType=null');
-          setUserType(null);
-        }
-      });
-    };
-    
-    // Cargar sesión inicial
-    loadSession();
-    
-    // Escuchar cambios de autenticación solo para logout
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      console.log('App: Auth state change', { event, session, user: session?.user, hasUser: !!session?.user });
-      
-      // Solo procesar logout explícito
-      if (event === 'SIGNED_OUT') {
-        setUser(null);
-        setUserType(null);
-        setLoading(false);
-      }
-      // Para login, recargar la sesión
-      else if (event === 'SIGNED_IN') {
-        loadSession();
-      }
-      
-      // Detectar si es un nuevo usuario que se acaba de registrar
-      if (event === 'SIGNED_IN' && session?.user) {
-        // Verificar si es la primera vez que este usuario inicia sesión
-        const userKey = `nagual-user-${session.user.id}`;
-        const hasUsedApp = localStorage.getItem(userKey);
+        const storedUserType = localStorage.getItem(`user-type-${firebaseUser.uid}`);
+        console.log('App: UserType desde localStorage:', storedUserType);
+        setUserType(storedUserType as 'individual' | 'educator' || 'individual');
         
+        // Detectar si es un nuevo usuario
+        const userKey = `nagual-user-${firebaseUser.uid}`;
+        const hasUsedApp = localStorage.getItem(userKey);
         if (!hasUsedApp) {
           setIsNewUser(true);
           localStorage.setItem(userKey, 'true');
         }
+      } else {
+        setUser(null);
+        setUserType(null);
+        setIsNewUser(false);
       }
       
-      // Limpiar isNewUser cuando se cierra sesión
-      if (event === 'SIGNED_OUT') {
-        setIsNewUser(false);
-        setUserType(null);
-      }
+      setLoading(false);
     });
-
-    return () => subscription.unsubscribe();
+  
+    return () => unsubscribe();
   }, []);
 
   // Función para manejar logout
   const handleLogout = async () => {
     console.log('🔄 App: Iniciando logout...');
     try {
-      console.log('🔄 App: Llamando a supabase.auth.signOut()...');
-      const result = await supabase.auth.signOut();
-      console.log('🔄 App: Resultado de signOut:', result);
-      // El estado del usuario se maneja a través de onAuthStateChange
+      console.log('🔄 App: Llamando a firebase.auth.signOut()...');
+      await firebaseSignOut(auth);
+      console.log('🔄 App: Logout exitoso');
+      // El estado del usuario se maneja a través de onAuthStateChanged
     } catch (error) {
       console.error('❌ App: Error al cerrar sesión:', error);
     }

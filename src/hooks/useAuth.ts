@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
-import { supabase } from '../supabaseClient';
+import { onAuthStateChanged } from "firebase/auth";
+import { auth } from '../firebase';
 
 interface User {
   id: string;
   email: string;
-  created_at: string;
 }
 
 interface AuthState {
@@ -19,36 +19,24 @@ export const useAuth = () => {
   });
 
   useEffect(() => {
-    // Obtener sesión inicial
-    const getInitialSession = async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      if (firebaseUser) {
         setAuthState({
-          user: session?.user || null,
+          user: {
+            id: firebaseUser.uid,
+            email: firebaseUser.email || ''
+          },
           loading: false
         });
-      } catch (error) {
-        console.error('Error getting initial session:', error);
+      } else {
         setAuthState({
           user: null,
           loading: false
         });
       }
-    };
+    });
 
-    getInitialSession();
-
-    // Escuchar cambios de autenticación
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        setAuthState({
-          user: session?.user || null,
-          loading: false
-        });
-      }
-    );
-
-    return () => subscription.unsubscribe();
+    return () => unsubscribe();
   }, []);
 
   return {

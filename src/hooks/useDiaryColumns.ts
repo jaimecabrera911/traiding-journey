@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { ColumnDefinition, DEFAULT_COLUMNS } from '../types/trading';
-import { getColumnsWithFallback, saveColumnsWithFallback } from '../services/columnService';
+import { firebaseColumns } from '../services/firebaseColumns';
 import { useAuth } from './useAuth';
 
 export const useDiaryColumns = () => {
@@ -10,23 +10,26 @@ export const useDiaryColumns = () => {
   const [error, setError] = useState<string | null>(null);
 
   const userId = user?.id || null;
-  const localStorageKey = 'nagual-trader-journal-state';
+  const tableType: 'diary' = 'diary';
 
-  // Cargar columnas al inicializar
+  // Cargar columnas desde Firestore
   useEffect(() => {
     const loadColumns = async () => {
       try {
         setLoading(true);
         setError(null);
-        
-        const loadedColumns = await getColumnsWithFallback(
-          userId,
-          'diary',
-          localStorageKey,
-          DEFAULT_COLUMNS
-        );
-        
-        setColumns(loadedColumns);
+        if (!userId) {
+          setColumns(DEFAULT_COLUMNS);
+          setLoading(false);
+          return;
+        }
+        const remote = await firebaseColumns.get(userId, tableType);
+        if (remote && remote.length > 0) {
+          setColumns(remote);
+        } else {
+          await firebaseColumns.save(userId, tableType, DEFAULT_COLUMNS);
+          setColumns(DEFAULT_COLUMNS);
+        }
       } catch (err) {
         console.error('Error loading columns:', err);
         setError('Error al cargar las columnas');
@@ -37,30 +40,21 @@ export const useDiaryColumns = () => {
     };
 
     loadColumns();
-  }, [userId, localStorageKey]);
+  }, [userId]);
 
-  // Guardar columnas cuando cambien
+  // Guardar columnas en Firestore
   const saveColumns = useCallback(async (newColumns: ColumnDefinition[]) => {
     try {
       setError(null);
-      
-      const success = await saveColumnsWithFallback(
-        userId,
-        'diary',
-        newColumns,
-        localStorageKey
-      );
-      
-      if (success) {
-        setColumns(newColumns);
-      } else {
-        setError('Error al guardar las columnas');
+      if (userId) {
+        await firebaseColumns.save(userId, tableType, newColumns);
       }
+      setColumns(newColumns);
     } catch (err) {
       console.error('Error saving columns:', err);
       setError('Error al guardar las columnas');
     }
-  }, [userId, localStorageKey]);
+  }, [userId]);
 
   // Agregar nueva columna
   const addColumn = useCallback((column: Omit<ColumnDefinition, 'id' | 'order'>) => {
