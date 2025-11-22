@@ -5,12 +5,12 @@ import { getStorage } from "firebase/storage";
 
 // Your web app's Firebase configuration
 const firebaseConfig = {
-  apiKey: "AIzaSyC09weGlPE3uyPKyMKP9gqx1Tx-T2R1Esk",
-  authDomain: "traidejourney.firebaseapp.com",
-  projectId: "traidejourney",
-  storageBucket: "traidejourney.firebasestorage.app",
-  messagingSenderId: "825880921760",
-  appId: "1:825880921760:web:a63ca50600abb032dcabc5"
+  apiKey: import.meta.env.VITE_API_KEY,
+  authDomain: import.meta.env.VITE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_APP_ID
 };
 
 // Initialize Firebase
